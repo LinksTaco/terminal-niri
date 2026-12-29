@@ -1772,6 +1772,7 @@ impl State {
                 return;
             }
         };
+        config.apply_terminal_defaults();
 
         self.niri.config_error_notification.hide();
 
