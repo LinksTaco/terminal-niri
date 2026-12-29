@@ -179,6 +179,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         warn!("{err:?}");
         Config::load_default()
     });
+    config.apply_terminal_defaults();
     let config_includes = config_load_result.includes;
 
     let spawn_at_startup = mem::take(&mut config.spawn_at_startup);
@@ -275,6 +276,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     watcher::setup(&mut state, &config_path, config_includes);
+
+    // The terminal is the base layer of the desktop; configured startup apps can open above it.
+    if !spawn_at_startup.iter().any(|spawn| {
+        spawn.command.first().is_some_and(|command| {
+            std::path::Path::new(command)
+                .file_name()
+                .is_some_and(|name| {
+                    name.to_str()
+                        .is_some_and(|name| name.eq_ignore_ascii_case("alacritty"))
+                })
+        })
+    }) {
+        state.spawner.spawn(vec!["alacritty".to_owned()], None);
+    }
 
     // Spawn commands from cli and auto-start.
     state.spawner.spawn(cli.command, None);

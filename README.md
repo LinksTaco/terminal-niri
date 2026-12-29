@@ -1,5 +1,5 @@
 <h1 align="center"><img alt="niri" src="https://github.com/user-attachments/assets/07d05cd0-d5dc-4a28-9a35-51bae8f119a0"></h1>
-<p align="center">A scrollable-tiling Wayland compositor.</p>
+<p align="center">A terminal-first Wayland compositor built on niri.</p>
 <p align="center">
     <a href="https://matrix.to/#/#niri:matrix.org"><img alt="Matrix" src="https://img.shields.io/badge/matrix-%23niri-blue?logo=matrix"></a>
     <a href="https://github.com/niri-wm/niri/blob/main/LICENSE"><img alt="GitHub License" src="https://img.shields.io/github/license/niri-wm/niri"></a>
@@ -13,6 +13,8 @@
 <img width="1280" height="720" alt="niri with a few windows open" src="https://github.com/user-attachments/assets/dea5909e-1859-4aaa-9d88-d37f9663e00b" />
 
 ## About
+
+Terminal Niri starts Alacritty fullscreen as the desktop background. Other application windows open floating above it, and <kbd>Mod</kbd>+<kbd>T</kbd> switches back to the previous window (typically the terminal). Launch GUI applications from the terminal; use <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> to open another terminal. These behaviors are built into the compositor; Alacritty is the default external terminal.
 
 Windows are arranged in columns on an infinite strip going to the right.
 Opening a new window never causes existing windows to resize.

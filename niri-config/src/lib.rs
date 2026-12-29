@@ -24,6 +24,7 @@ use std::rc::Rc;
 use knuffel::errors::DecodeError;
 use knuffel::Decode as _;
 use miette::{miette, Context as _, IntoDiagnostic as _};
+use regex::Regex;
 
 #[macro_use]
 pub mod macros;
@@ -457,6 +458,80 @@ where
 }
 
 impl Config {
+    pub fn apply_terminal_defaults(&mut self) {
+        let alacritty_app_id = crate::utils::RegexEq(
+            Regex::new(r"(?i)alacritty$").expect("terminal app-id regex is valid"),
+        );
+
+        let mut terminal_rules = vec![
+            WindowRule {
+                open_floating: Some(true),
+                open_fullscreen: Some(false),
+                open_maximized: Some(false),
+                open_maximized_to_edges: Some(false),
+                ..Default::default()
+            },
+            WindowRule {
+                matches: vec![crate::window_rule::Match {
+                    app_id: Some(alacritty_app_id),
+                    at_startup: Some(true),
+                    ..Default::default()
+                }],
+                open_floating: Some(false),
+                open_fullscreen: Some(true),
+                ..Default::default()
+            },
+        ];
+        terminal_rules.append(&mut self.window_rules);
+        self.window_rules = terminal_rules;
+
+        let terminal_binds = [
+            (
+                "Mod+T",
+                Action::FocusWindowPrevious(MruScope::Output, MruFilter::All),
+                "Return to Terminal",
+            ),
+            (
+                "Mod+Shift+T",
+                Action::Spawn(vec!["alacritty".to_owned()]),
+                "Open Another Terminal: alacritty",
+            ),
+        ];
+
+        for (key, action, title) in terminal_binds {
+            let key = key.parse::<Key>().expect("terminal keybind is valid");
+            let legacy_terminal_spawn = self.binds.0.iter().position(|bind| {
+                bind.key == key
+                    && matches!(
+                        &bind.action,
+                        BoundAction::Press(Action::Spawn(command))
+                            if command.len() == 1 && command[0] == "alacritty"
+                    )
+            });
+            if let Some(index) = legacy_terminal_spawn {
+                self.binds.0.remove(index);
+            } else if self
+                .binds
+                .0
+                .iter()
+                .any(|bind| bind.key.conflicts_with(&key))
+            {
+                continue;
+            }
+
+            self.binds.0.push(Bind {
+                key,
+                action: BoundAction::Press(action),
+                repeat: false,
+                pass_through: None,
+                cooldown: None,
+                allow_when_locked: false,
+                allow_inhibiting: false,
+                hotkey_overlay_title: Some(Some(title.to_owned())),
+            });
+        }
+    }
+
     pub fn load_default() -> Self {
         let res = Config::parse(
             Path::new("default-config.kdl"),
@@ -637,6 +712,76 @@ mod tests {
     #[test]
     fn can_create_default_config() {
         let _ = Config::load_default();
+    }
+
+    #[test]
+    fn terminal_defaults_add_background_rules_and_shortcuts() {
+        let mut config = Config::parse_mem("").unwrap();
+        config.apply_terminal_defaults();
+
+        assert_eq!(config.window_rules[0].open_floating, Some(true));
+        assert_eq!(config.window_rules[0].open_fullscreen, Some(false));
+        assert_eq!(config.window_rules[1].open_floating, Some(false));
+        assert_eq!(config.window_rules[1].open_fullscreen, Some(true));
+        assert_eq!(config.window_rules[1].matches[0].at_startup, Some(true));
+        assert!(config.window_rules[1].matches[0]
+            .app_id
+            .as_ref()
+            .unwrap()
+            .0
+            .is_match("Alacritty"));
+
+        let return_to_terminal = config
+            .binds
+            .0
+            .iter()
+            .find(|bind| bind.key == "Mod+T".parse().unwrap())
+            .unwrap();
+        assert!(matches!(
+            return_to_terminal.action,
+            BoundAction::Press(Action::FocusWindowPrevious(
+                MruScope::Output,
+                MruFilter::All
+            ))
+        ));
+    }
+
+    #[test]
+    fn terminal_default_shortcut_respects_user_bindings() {
+        let mut config = Config::parse_mem("binds { Mod+T { close-window; } }").unwrap();
+        config.apply_terminal_defaults();
+
+        let mod_t_binds = config
+            .binds
+            .0
+            .iter()
+            .filter(|bind| bind.key == "Mod+T".parse().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(mod_t_binds.len(), 1);
+        assert!(matches!(
+            mod_t_binds[0].action,
+            BoundAction::Press(Action::CloseWindow)
+        ));
+    }
+
+    #[test]
+    fn terminal_shortcut_replaces_legacy_terminal_launcher_binding() {
+        let mut config = Config::parse_mem(r#"binds { Mod+T { spawn "alacritty"; } }"#).unwrap();
+        config.apply_terminal_defaults();
+
+        let mod_t_bind = config
+            .binds
+            .0
+            .iter()
+            .find(|bind| bind.key == "Mod+T".parse().unwrap())
+            .unwrap();
+        assert!(matches!(
+            mod_t_bind.action,
+            BoundAction::Press(Action::FocusWindowPrevious(
+                MruScope::Output,
+                MruFilter::All
+            ))
+        ));
     }
 
     #[test]
@@ -3085,15 +3230,6 @@ mod tests {
 
         -            natural_scroll: false,
         +            natural_scroll: true,
-
-        -    spawn_at_startup: [],
-        +    spawn_at_startup: [
-        +        SpawnAtStartup {
-        +            command: [
-        +                "waybar",
-        +            ],
-        +        },
-        +    ],
 
         -                0.3333333333333333,
         +                0.33333,
